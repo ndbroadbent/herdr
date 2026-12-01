@@ -283,6 +283,9 @@ fn an_idle_muted_session_is_white_not_green() {
     // Wrapped up wins: a muted session marked inactive is grey.
     assert_eq!(color(AgentStatus::Idle, true, true), palette.overlay0);
     assert_eq!(color(AgentStatus::Working, false, true), palette.yellow);
+    // A muted session waiting for an answer still needs one.
+    assert_eq!(color(AgentStatus::Blocked, false, true), palette.red);
+    assert_eq!(color(AgentStatus::Blocked, true, true), palette.red);
 }
 
 #[test]

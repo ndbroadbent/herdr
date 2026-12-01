@@ -171,10 +171,11 @@ impl EndpointAgentPresentation {
     }
 
     fn projected_status(&self, agent: &ClientShellAgent) -> AgentStatus {
-        // A muted session only ever shows working or idle.
+        // A muted session never shows as done, but one stuck waiting for an answer still shows
+        // blocked: muting silences finished work, not a question.
         if super::attention::is_muted(agent) {
             return match agent.agent_status {
-                AgentStatus::Idle | AgentStatus::Done | AgentStatus::Blocked => AgentStatus::Idle,
+                AgentStatus::Idle | AgentStatus::Done => AgentStatus::Idle,
                 status => status,
             };
         }
@@ -532,10 +533,10 @@ mod tests {
     }
 
     #[test]
-    fn a_muted_agent_shows_only_working_or_idle() {
+    fn a_muted_agent_shows_working_blocked_or_idle_but_never_done() {
         for (status, shown) in [
             (AgentStatus::Working, AgentStatus::Working),
-            (AgentStatus::Blocked, AgentStatus::Idle),
+            (AgentStatus::Blocked, AgentStatus::Blocked),
             (AgentStatus::Done, AgentStatus::Idle),
             (AgentStatus::Idle, AgentStatus::Idle),
         ] {

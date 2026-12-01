@@ -1,6 +1,6 @@
 //! Attention marks a person sets on a session: unread (blue until they come back to it),
-//! inactive (grey until the session next does something) and muted (never chimes, and shows
-//! only working or idle). The server stores them as pane tokens.
+//! inactive (grey until the session next does something) and muted (never chimes or shows as
+//! done, but still shows blocked). The server stores them as pane tokens.
 
 use std::collections::HashMap;
 
