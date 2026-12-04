@@ -23,6 +23,10 @@ pub(crate) const MARK_INACTIVE_TOKEN: &str = "mark_inactive";
 /// inactive, it stays until a person unmutes it.
 pub(crate) const MARK_MUTED_TOKEN: &str = "mark_muted";
 pub(crate) const MARK_SET_VALUE: &str = "1";
+/// The group a session is listed under in the agents panel: free text that the panel's grouped
+/// mode draws as a heading. Herdr only reads it to draw that heading, so a build that doesn't know
+/// it simply carries it like any other token, and with no group set anywhere nothing changes.
+pub(crate) const GROUP_TOKEN: &str = "group";
 
 pub(crate) fn sequence_is_fresh(
     sequences: &HashMap<String, u64>,

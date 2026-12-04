@@ -321,6 +321,10 @@ pub(super) enum ClientRenameTarget {
     Pane {
         pane_id: String,
     },
+    /// The session group of the agent in this pane.
+    AgentGroup {
+        pane_id: String,
+    },
 }
 
 #[derive(Debug)]
@@ -534,6 +538,8 @@ pub(super) enum ClientContextMenuAction {
     ToggleUnreadMark,
     ToggleInactiveMark,
     ToggleMuted,
+    MoveToGroup,
+    RemoveFromGroup,
 }
 
 #[derive(Debug)]
@@ -562,6 +568,7 @@ pub(super) enum ClientContextMenuTarget {
         unread: bool,
         inactive: bool,
         muted: bool,
+        grouped: bool,
     },
 }
 

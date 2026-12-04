@@ -6,6 +6,7 @@ mod agent_sidebar;
 mod aggregate_navigation;
 mod attention;
 mod machine_diagnostics;
+mod session_groups;
 mod workspace_navigation;
 use workspace_navigation::{PendingWorkspaceHighlight, WorkspaceNavigationTarget};
 mod composition;

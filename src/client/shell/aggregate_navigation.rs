@@ -168,6 +168,10 @@ fn sort_aggregate_rows(
                 std::cmp::Reverse(row.recency),
             )
         });
+    } else {
+        super::session_groups::sort_by_group(rows, |row| {
+            super::session_groups::group_of(row.agent)
+        });
     }
 }
 

@@ -8,6 +8,7 @@ use ratatui::{
     widgets::{Paragraph, Widget},
 };
 
+use super::session_groups::AgentListEntry;
 use super::*;
 
 pub(super) struct AgentRow {
@@ -17,6 +18,8 @@ pub(super) struct AgentRow {
     pub(super) status: crate::api::schema::AgentStatus,
     pub(super) inactive: bool,
     pub(super) muted: bool,
+    /// The session's group, which the grouped panel lists it under.
+    pub(super) group: Option<String>,
     pub(super) focused: bool,
     pub(super) rows: Vec<Vec<crate::ui::ResolvedToken>>,
     /// Finished within the last minute, so its dot can stand out from older done agents.
@@ -50,6 +53,10 @@ pub(super) fn ordered_agent_pane_ids(
                 super::attention::is_marked_inactive(agent),
                 std::cmp::Reverse(agent.state_change_seq),
             )
+        });
+    } else {
+        super::session_groups::sort_by_group(&mut agents, |agent| {
+            super::session_groups::group_of(agent)
         });
     }
     agents
@@ -88,8 +95,15 @@ pub(super) fn render_agent_panel(
         config,
         agent_scroll,
         hits,
-        |row| row.rows.len(),
-        |buffer, rect, row, hits| {
+        |entry| entry.row().map_or(1, |row| row.rows.len()),
+        |buffer, rect, entry, hits| {
+            let row = match entry {
+                AgentListEntry::Heading(label) => {
+                    render_group_heading(buffer, rect, label, config);
+                    return;
+                }
+                AgentListEntry::Row(row) => row,
+            };
             match &row.tab_id {
                 Some(tab_id) => hits.agent_tabs.push((rect, tab_id.clone())),
                 None => hits.agents.push((rect, row.pane_id.clone())),
@@ -338,6 +352,7 @@ pub(super) fn agent_row(
         status: agent.agent_status,
         inactive: super::attention::is_marked_inactive(agent),
         muted: super::attention::is_muted(agent),
+        group: super::session_groups::group_of(agent).map(str::to_owned),
         focused: agent.focused,
         rows,
         recent_done: age.recent_done,
@@ -385,8 +400,26 @@ fn agent_age(agent: &crate::protocol::ClientShellAgent, config: &ClientShellConf
 }
 
 /// The agents, plus the tabs with no agent when the sidebar is set to list them. Grouped, every
-/// entry takes its tab's place in the tab bar order; by priority, the tabs follow the agents.
-fn agent_and_tab_rows(snapshot: &ClientShellSnapshot, config: &ClientShellConfig) -> Vec<AgentRow> {
+/// entry takes its tab's place in the tab bar order, under a heading for its session group once
+/// any session has one; by priority, the tabs follow the agents.
+fn agent_and_tab_rows(
+    snapshot: &ClientShellSnapshot,
+    config: &ClientShellConfig,
+) -> Vec<AgentListEntry<AgentRow>> {
+    let rows = agent_and_tab_rows_in_order(snapshot, config);
+    if config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
+        && snapshot.agent_view_label.is_none()
+    {
+        super::session_groups::with_group_headings(rows, |row| row.group.as_deref())
+    } else {
+        rows.into_iter().map(AgentListEntry::Row).collect()
+    }
+}
+
+fn agent_and_tab_rows_in_order(
+    snapshot: &ClientShellSnapshot,
+    config: &ClientShellConfig,
+) -> Vec<AgentRow> {
     let mut rows = agent_rows(snapshot, config, None);
     let tabs = tab_rows_without_agents(snapshot, config);
     if tabs.is_empty() {
@@ -443,12 +476,43 @@ fn tab_rows_without_agents(
             status: crate::api::schema::AgentStatus::Unknown,
             inactive: false,
             muted: false,
+            group: None,
             focused: tab.focused,
             rows: crate::ui::sidebar_tab_rows(&config.agents, &tab.label),
             recent_done: false,
             repaint_at_unix_ms: None,
         })
         .collect()
+}
+
+/// A group's heading: its name, then a rule to the edge of the panel.
+pub(super) fn render_group_heading(
+    buffer: &mut Buffer,
+    rect: Rect,
+    label: &str,
+    config: &ClientShellConfig,
+) {
+    let label = format!(" {label} ");
+    let label_width = display_width(&label).min(rect.width as usize) as u16;
+    put_text(
+        buffer,
+        rect.x,
+        rect.y,
+        rect.width,
+        &label,
+        Style::default()
+            .fg(config.palette.overlay1)
+            .add_modifier(Modifier::BOLD),
+    );
+    let rule_width = rect.width.saturating_sub(label_width);
+    put_text(
+        buffer,
+        rect.x + label_width,
+        rect.y,
+        rule_width,
+        &"─".repeat(rule_width as usize),
+        Style::default().fg(config.palette.surface_dim),
+    );
 }
 
 pub(super) fn render_agent_row(

@@ -987,6 +987,16 @@ impl ClientShellState {
                     label: Some(trimmed.to_owned()),
                 },
             )),
+            ClientRenameTarget::AgentGroup { pane_id } => {
+                let agents = self
+                    .snapshot
+                    .as_deref()
+                    .map(|snapshot| snapshot.agents.as_slice())
+                    .unwrap_or_default();
+                Some(super::session_groups::set_group_method(
+                    &pane_id, trimmed, agents,
+                ))
+            }
         };
         if let Some(method) = method {
             self.push_endpoint_method(method, outcome);

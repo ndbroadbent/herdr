@@ -83,26 +83,34 @@ impl ClientContextMenuOverlay {
                 unread,
                 inactive,
                 muted,
+                grouped,
                 ..
-            } => vec![
-                item(
-                    if *unread {
-                        "Mark as read"
-                    } else {
-                        "Mark as unread"
-                    },
-                    Action::ToggleUnreadMark,
-                ),
-                item(
-                    if *inactive {
-                        "Mark as active"
-                    } else {
-                        "Mark as inactive"
-                    },
-                    Action::ToggleInactiveMark,
-                ),
-                item(if *muted { "Unmute" } else { "Mute" }, Action::ToggleMuted),
-            ],
+            } => {
+                let mut items = vec![
+                    item(
+                        if *unread {
+                            "Mark as read"
+                        } else {
+                            "Mark as unread"
+                        },
+                        Action::ToggleUnreadMark,
+                    ),
+                    item(
+                        if *inactive {
+                            "Mark as active"
+                        } else {
+                            "Mark as inactive"
+                        },
+                        Action::ToggleInactiveMark,
+                    ),
+                    item(if *muted { "Unmute" } else { "Mute" }, Action::ToggleMuted),
+                    item("Move to group...", Action::MoveToGroup),
+                ];
+                if *grouped {
+                    items.push(item("Remove from group", Action::RemoveFromGroup));
+                }
+                items
+            }
         }
     }
 }
@@ -204,6 +212,7 @@ impl ClientShellState {
             unread: super::attention::is_marked_unread(agent),
             inactive: super::attention::is_marked_inactive(agent),
             muted: super::attention::is_muted(agent),
+            grouped: super::session_groups::group_of(agent).is_some(),
             pane_id,
         };
         self.overlay = Some(ClientShellOverlay::ContextMenu(ClientContextMenuOverlay {
@@ -244,6 +253,35 @@ impl ClientShellState {
             self.acknowledge_active_endpoint_agent(pane_id);
         }
         Some(method)
+    }
+
+    /// Opens the prompt for "Move to group...", or the request that takes the agent in `pane_id`
+    /// out of its group.
+    fn group_action(
+        &mut self,
+        pane_id: String,
+        action: ClientContextMenuAction,
+    ) -> Option<crate::api::schema::Method> {
+        let snapshot = self.snapshot.as_deref()?;
+        let agent = snapshot
+            .agents
+            .iter()
+            .find(|agent| agent.pane_id == pane_id)?;
+        match action {
+            ClientContextMenuAction::MoveToGroup => {
+                let current = super::session_groups::group_of(agent);
+                self.overlay = Some(ClientShellOverlay::Rename(ClientRenameOverlay {
+                    title: "move to group",
+                    input: TextEditor::new(current.unwrap_or_default(), current.is_some()),
+                    target: ClientRenameTarget::AgentGroup { pane_id },
+                }));
+                None
+            }
+            ClientContextMenuAction::RemoveFromGroup => Some(
+                super::session_groups::set_group_method(&pane_id, "", std::iter::empty()),
+            ),
+            _ => None,
+        }
     }
 
     pub(super) fn move_context_menu_selection(&mut self, delta: isize) {
@@ -295,7 +333,9 @@ impl ClientShellState {
                 outcome,
             ),
             ClientContextMenuTarget::Agent { pane_id, .. } => {
-                if let Some(method) = self.mark_method(&pane_id, action) {
+                if let Some(method) = self.group_action(pane_id.clone(), action) {
+                    self.push_endpoint_method(method, outcome);
+                } else if let Some(method) = self.mark_method(&pane_id, action) {
                     self.push_endpoint_method(method, outcome);
                 }
             }

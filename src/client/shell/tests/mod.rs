@@ -266,4 +266,5 @@ mod mobile;
 mod mouse_selection;
 mod open_target;
 mod popup_focus_projection;
+mod session_groups;
 mod startup_overlays;
