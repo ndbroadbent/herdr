@@ -3,6 +3,7 @@
 //! are a documented contract (socket-api.mdx, "Pane streams"); keep them stable.
 
 use std::io::{self, BufRead, Write as _};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -521,6 +522,7 @@ fn connect_terminal_session_stream(
         false,
         true,
         true,
+        &AtomicBool::new(false),
     ) {
         Ok(handshake) if handshake.encoding == RenderEncoding::TerminalAnsi => {}
         Ok(handshake) => {

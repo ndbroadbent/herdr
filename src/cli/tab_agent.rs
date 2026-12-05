@@ -1,7 +1,7 @@
 //! `herdr tab create --agent <kind>`: create a tab, start an agent in it, and answer once the
 //! agent is ready for input.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -12,6 +12,167 @@ use crate::api::schema::{
     PaneReportAgentSessionParams, PaneSendKeysParams, PaneSendTextParams, ReadFormat, ReadSource,
     Request, TabCreateParams, TabTarget,
 };
+
+/// Whether `herdr tab create` was asked to start an agent. A plain create goes through the
+/// generated tab command; this fork's `--agent`, `--timeout` and `-- <agent-args>` come here.
+pub(super) fn wants_agent(args: &[String]) -> bool {
+    args.first().is_some_and(|command| command == "create")
+        && args[1..]
+            .iter()
+            .any(|arg| matches!(arg.as_str(), "--agent" | "--timeout" | "--"))
+}
+
+/// Adds `--agent`, `--timeout` and the agent's arguments to `tab create`'s help and completions.
+pub(super) fn agent_arguments(create: clap::Command) -> clap::Command {
+    create
+        .about("Create a tab, optionally starting an agent in it")
+        .override_usage(
+            "herdr tab create [OPTIONS] [--agent <KIND> [--timeout <MS>] [-- [AGENT_ARG]...]]",
+        )
+        .arg(
+            clap::Arg::new("agent")
+                .long("agent")
+                .value_name("KIND")
+                .help("Start this agent in the tab and wait until it is ready for input"),
+        )
+        .arg(
+            clap::Arg::new("timeout")
+                .long("timeout")
+                .value_name("MS")
+                .requires("agent")
+                .help("With --agent: wait this long for readiness (default: 30000; max: 300000)"),
+        )
+        .arg(
+            clap::Arg::new("agent_args")
+                .value_name("AGENT_ARG")
+                .num_args(0..)
+                .last(true)
+                .requires("agent")
+                .help("With --agent: arguments passed to the agent"),
+        )
+}
+
+pub(super) fn tab_create(args: &[String]) -> std::io::Result<i32> {
+    let mut workspace_id = None;
+    let mut cwd = None;
+    let mut focus = false;
+    let mut label = None;
+    let mut env = HashMap::new();
+    let mut agent_kind = None;
+    let mut timeout_ms = None;
+    let separator = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
+    let (args, agent_args) = (
+        &args[..separator],
+        args.get(separator + 1..).unwrap_or_default(),
+    );
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--agent" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --agent");
+                    return Ok(2);
+                };
+                if crate::detect::parse_agent_label(value).is_none() {
+                    eprintln!("unsupported interactive agent kind: {value}");
+                    return Ok(2);
+                }
+                agent_kind = Some(value.clone());
+                index += 2;
+            }
+            "--timeout" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --timeout");
+                    return Ok(2);
+                };
+                let Ok(value) = value.parse::<u64>() else {
+                    eprintln!("invalid --timeout: {value}");
+                    return Ok(2);
+                };
+                timeout_ms = Some(value);
+                index += 2;
+            }
+            "--workspace" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --workspace");
+                    return Ok(2);
+                };
+                workspace_id = Some(super::normalize_workspace_id(value));
+                index += 2;
+            }
+            "--cwd" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --cwd");
+                    return Ok(2);
+                };
+                cwd = Some(value.clone());
+                index += 2;
+            }
+            "--label" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --label");
+                    return Ok(2);
+                };
+                label = Some(value.clone());
+                index += 2;
+            }
+            "--focus" => {
+                focus = true;
+                index += 1;
+            }
+            "--no-focus" => {
+                focus = false;
+                index += 1;
+            }
+            "--env" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("missing value for --env");
+                    return Ok(2);
+                };
+                let (key, value) = match super::parse_env_assignment(value) {
+                    Ok(pair) => pair,
+                    Err(err) => {
+                        eprintln!("{err}");
+                        return Ok(2);
+                    }
+                };
+                env.insert(key, value);
+                index += 2;
+            }
+            other => {
+                eprintln!("unknown option: {other}");
+                return Ok(2);
+            }
+        }
+    }
+
+    let params = TabCreateParams {
+        workspace_id,
+        cwd,
+        focus,
+        label,
+        env,
+    };
+    match agent_kind {
+        Some(kind) => super::tab_agent::create_tab_with_agent(
+            params,
+            super::tab_agent::TabAgent {
+                kind,
+                args: agent_args.to_vec(),
+                timeout_ms,
+            },
+        ),
+        None => {
+            eprintln!("agent arguments and --timeout need --agent");
+            Ok(2)
+        }
+    }
+}
+
 
 const REQUEST_ID: &str = "cli:tab:create";
 const DEFAULT_TIMEOUT_MS: u64 = 30_000;
