@@ -12,6 +12,9 @@ pub struct SoundConfig {
     pub enabled: bool,
     /// Stay quiet while the computer's screen is locked (macOS only so far).
     pub mute_while_screen_locked: bool,
+    /// Play the "done" sound when an agent finishes. Off keeps only the "request" sound, for an
+    /// agent that's blocked waiting for an answer.
+    pub done: bool,
     /// Optional mp3 file path used for all notification sounds.
     /// Relative paths are resolved from the config file's directory.
     pub path: Option<PathBuf>,
@@ -158,6 +161,7 @@ impl Default for SoundConfig {
         Self {
             enabled: true,
             mute_while_screen_locked: false,
+            done: true,
             path: None,
             done_path: None,
             request_path: None,
@@ -230,6 +234,14 @@ claude = "on"
         assert_eq!(config.ui.sound.agents.claude, AgentSoundSetting::On);
         assert_eq!(config.ui.sound.agents.pi, AgentSoundSetting::Default);
         assert_eq!(config.ui.sound.agents.letta, AgentSoundSetting::Default);
+    }
+
+    #[test]
+    fn done_sound_is_on_unless_turned_off() {
+        let config: Config = toml::from_str("[ui.sound]\nenabled = true").unwrap();
+        assert!(config.ui.sound.done);
+        let config: Config = toml::from_str("[ui.sound]\ndone = false").unwrap();
+        assert!(!config.ui.sound.done);
     }
 
     #[test]

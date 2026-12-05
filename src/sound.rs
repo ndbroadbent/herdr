@@ -42,6 +42,9 @@ pub fn play(sound: Sound, config: &crate::config::SoundConfig) {
     if sound_playback_disabled_by_env() {
         return;
     }
+    if sound == Sound::Done && !config.done {
+        return;
+    }
     if config.mute_while_screen_locked && crate::platform::screen_locked() {
         return;
     }

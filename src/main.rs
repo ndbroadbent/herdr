@@ -391,6 +391,8 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # enabled = true
 # Stay quiet while the screen is locked (macOS only so far).
 # mute_while_screen_locked = false
+# Play a sound when an agent finishes. Off keeps only the sound for an agent waiting for an answer.
+# done = true
 # Optional custom mp3 sound files. Relative paths are resolved from this config file's directory.
 # path = "sounds/notification.mp3"   # one mp3 file for all sound notifications
 # done_path = "sounds/done.mp3"      # overrides only finished notifications
