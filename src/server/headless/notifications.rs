@@ -47,7 +47,11 @@ impl HeadlessServer {
         agent_label: Option<&str>,
         known_agent: Option<crate::detect::Agent>,
     ) -> bool {
-        if self.app.state.pane_is_muted(ws_idx, pane_id) {
+        if self
+            .app
+            .state
+            .pane_notifications_muted(ws_idx, pane_id, state)
+        {
             return false;
         }
         let Some(kind) =
@@ -116,7 +120,10 @@ impl HeadlessServer {
         update: &crate::app::actions::PaneStateUpdate,
     ) {
         if self.app.state.toast_config.delay_seconds != 0
-            || self.app.state.pane_is_muted(update.ws_idx, update.pane_id)
+            || self
+                .app
+                .state
+                .pane_notifications_muted(update.ws_idx, update.pane_id, update.state)
         {
             return;
         }

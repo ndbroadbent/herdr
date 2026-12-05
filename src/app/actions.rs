@@ -457,6 +457,18 @@ impl AppState {
         (changed_panes, changed_workspaces)
     }
 
+    /// Whether muting silences a chime or toast for the pane's change to `state`. Muting silences
+    /// finished work, not a question: a muted session that's blocked waiting for an answer still
+    /// chimes and notifies, since that's the one state nobody can afford to miss.
+    pub(crate) fn pane_notifications_muted(
+        &self,
+        ws_idx: usize,
+        pane_id: PaneId,
+        state: AgentState,
+    ) -> bool {
+        state != AgentState::Blocked && self.pane_is_muted(ws_idx, pane_id)
+    }
+
     /// The pane's session is muted: no chimes, toasts or completions to come back to.
     pub(crate) fn pane_is_muted(&self, ws_idx: usize, pane_id: PaneId) -> bool {
         self.workspaces
@@ -2045,8 +2057,11 @@ impl AppState {
             }
         }
 
-        if !suppress_completion && !muted {
-            if let Some(delivery) =
+        if !suppress_completion {
+            if muted && change.state != AgentState::Blocked {
+                // Muted, only a question chimes, and one still waiting to chime has been answered.
+                self.pending_agent_notifications.remove(&pane_id);
+            } else if let Some(delivery) =
                 self.record_or_deliver_agent_notification(ws_idx, pane_id, change)
             {
                 self.apply_agent_notification_delivery(&delivery);
@@ -5055,7 +5070,7 @@ mod tests {
     }
 
     #[test]
-    fn a_muted_session_goes_yellow_then_green_without_a_chime() {
+    fn a_muted_session_chimes_only_when_blocked() {
         use crate::metadata_tokens::MARK_MUTED_TOKEN;
         let mut state = app_with_workspaces(&["active", "background"]);
         state.outer_terminal_focus = Some(true);
@@ -5076,9 +5091,11 @@ mod tests {
                 state.workspaces[1].panes.get(&pane).unwrap().seen,
                 "{next:?}: nothing to come back to"
             );
-            assert!(
-                state.pending_agent_notifications.is_empty(),
-                "{next:?}: no chime or toast"
+            let blocked = next == AgentState::Blocked;
+            assert_eq!(
+                !state.pending_agent_notifications.is_empty(),
+                blocked,
+                "{next:?}: muted, only a question chimes"
             );
         }
         assert!(

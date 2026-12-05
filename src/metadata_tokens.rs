@@ -18,9 +18,9 @@ pub(crate) const MAX_SEQUENCE_SOURCES: usize = 32;
 /// clients and survive restarts without any wire or API changes of their own.
 pub(crate) const MARK_UNREAD_TOKEN: &str = "mark_unread";
 pub(crate) const MARK_INACTIVE_TOKEN: &str = "mark_inactive";
-/// A muted session never chimes, toasts, or shows as done: it goes yellow while it works and
-/// white when it stops. It still shows red while it is blocked waiting for an answer. Unlike
-/// inactive, it stays until a person unmutes it.
+/// A muted session never shows as done, and never chimes or toasts when it finishes: it goes
+/// yellow while it works and white when it stops. Blocked waiting for an answer breaks through:
+/// it shows red, chimes and notifies. Unlike inactive, it stays until a person unmutes it.
 pub(crate) const MARK_MUTED_TOKEN: &str = "mark_muted";
 pub(crate) const MARK_SET_VALUE: &str = "1";
 /// The group a session is listed under in the agents panel: free text that the panel's grouped

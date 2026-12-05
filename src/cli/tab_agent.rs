@@ -173,7 +173,6 @@ pub(super) fn tab_create(args: &[String]) -> std::io::Result<i32> {
     }
 }
 
-
 const REQUEST_ID: &str = "cli:tab:create";
 const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
