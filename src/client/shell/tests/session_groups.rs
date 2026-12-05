@@ -280,3 +280,61 @@ fn a_new_group_name_is_kept_as_typed() {
         )])
     );
 }
+
+fn press_binding(state: &mut ClientShellState, action: KeybindAction) -> ClientShellInput {
+    let mut outcome = ClientShellInput::default();
+    state.record_binding(KeybindMatch::Action(action), &mut outcome);
+    outcome
+}
+
+#[test]
+fn move_to_group_key_opens_the_group_prompt_for_the_focused_session() {
+    let mut agents = mixed();
+    agents[1].focused = true;
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    let mut snapshot = projected(agents);
+    snapshot.focused_pane_id = Some("bravo".into());
+    state.set_snapshot(Box::new(snapshot));
+    state.set_pane_surface(surface());
+    state.compose(106, 40).expect("sidebar frame");
+
+    let opened = press_binding(&mut state, KeybindAction::MoveToGroup);
+    assert!(opened.actions.is_empty(), "{:?}", opened.actions);
+    let Some(ClientShellOverlay::Rename(prompt)) = state.overlay.as_ref() else {
+        panic!("group prompt");
+    };
+    assert_eq!(prompt.title, "move to group");
+
+    state.insert_overlay_text("docspring");
+    let mut outcome = ClientShellInput::default();
+    state.save_rename_overlay(&mut outcome);
+    assert_eq!(
+        reported_group(&outcome, "bravo"),
+        Some("DocSpring".to_string())
+    );
+}
+
+#[test]
+fn move_to_group_key_does_nothing_when_the_focused_pane_has_no_agent() {
+    let (mut state, _) = shell(&Config::default(), mixed());
+
+    let outcome = press_binding(&mut state, KeybindAction::MoveToGroup);
+
+    assert!(outcome.actions.is_empty(), "{:?}", outcome.actions);
+    assert!(state.overlay.is_none());
+}
+
+#[test]
+fn move_to_group_is_prefix_shift_m_by_default() {
+    let keybinds = Config::default().keybinds();
+    for code in [KeyCode::Char('M'), KeyCode::Char('m')] {
+        let key = crate::input::TerminalKey::new(code, KeyModifiers::SHIFT);
+        assert!(
+            matches!(
+                crate::input::resolve_prefix_binding(&keybinds, &key),
+                Some(KeybindMatch::Action(KeybindAction::MoveToGroup))
+            ),
+            "prefix then shift+{code:?}"
+        );
+    }
+}

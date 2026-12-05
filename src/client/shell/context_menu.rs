@@ -257,7 +257,7 @@ impl ClientShellState {
 
     /// Opens the prompt for "Move to group...", or the request that takes the agent in `pane_id`
     /// out of its group.
-    fn group_action(
+    pub(super) fn group_action(
         &mut self,
         pane_id: String,
         action: ClientContextMenuAction,

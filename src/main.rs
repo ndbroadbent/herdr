@@ -190,6 +190,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # mark_unread = "prefix+u"
 # mark_inactive = "prefix+i"
 # mark_muted = "prefix+m"
+# move_to_group = "prefix+shift+m"
 # resize_mode = "prefix+r"
 # resize_pane_left = ""   # optional, e.g. "ctrl+shift+alt+left" resizes without entering resize mode
 # resize_pane_down = ""   # optional, e.g. "ctrl+shift+alt+down"

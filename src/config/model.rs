@@ -485,6 +485,9 @@ pub struct KeysConfig {
     pub mark_inactive: BindingConfig,
     /// Mute the focused session, or unmute it. Default: "prefix+m"
     pub mark_muted: BindingConfig,
+    /// Put the focused session under a group heading in the agents panel, or change its group.
+    /// Default: "prefix+shift+m"
+    pub move_to_group: BindingConfig,
     /// Enter resize mode. Default: "prefix+r"
     pub resize_mode: BindingConfig,
     /// Resize the focused pane toward the left. Unset by default.
@@ -628,6 +631,8 @@ pub(crate) struct KeysConfigOverlay {
     #[serde(skip_serializing_if = "Option::is_none")]
     mark_muted: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    move_to_group: Option<BindingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     resize_mode: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resize_pane_left: Option<BindingConfig>,
@@ -748,6 +753,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(mark_unread);
         apply_field!(mark_inactive);
         apply_field!(mark_muted);
+        apply_field!(move_to_group);
         apply_field!(resize_mode);
         apply_field!(resize_pane_left);
         apply_field!(resize_pane_down);
@@ -856,6 +862,7 @@ impl KeysConfig {
         copy_effective_action_field!(mark_unread, keybinds.mark_unread);
         copy_effective_action_field!(mark_inactive, keybinds.mark_inactive);
         copy_effective_action_field!(mark_muted, keybinds.mark_muted);
+        copy_effective_action_field!(move_to_group, keybinds.move_to_group);
         copy_effective_action_field!(resize_mode, keybinds.resize_mode);
         copy_effective_action_field!(resize_pane_left, keybinds.resize_pane_left);
         copy_effective_action_field!(resize_pane_down, keybinds.resize_pane_down);
@@ -1231,6 +1238,7 @@ impl Default for KeysConfig {
             mark_unread: BindingConfig::one("prefix+u"),
             mark_inactive: BindingConfig::one("prefix+i"),
             mark_muted: BindingConfig::one("prefix+m"),
+            move_to_group: BindingConfig::one("prefix+shift+m"),
             resize_mode: BindingConfig::one("prefix+r"),
             resize_pane_left: BindingConfig::empty(),
             resize_pane_down: BindingConfig::empty(),

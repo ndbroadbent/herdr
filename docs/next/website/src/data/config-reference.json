@@ -824,6 +824,12 @@
           "description": "Mute the focused session, or unmute it. A muted session never chimes or shows a notification, and shows only as working (yellow) or idle (green)."
         },
         {
+          "key": "keys.move_to_group",
+          "type": "keybinding",
+          "default": "\"prefix+shift+m\"",
+          "description": "Put the focused session under a group heading in the agents panel, or change its group. It asks for the group's name, and an empty name takes the session out of its group."
+        },
+        {
           "key": "keys.resize_mode",
           "type": "keybinding",
           "default": "\"prefix+r\"",

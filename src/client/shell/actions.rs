@@ -169,6 +169,19 @@ impl ClientShellState {
                     }
                     return;
                 }
+                if action == crate::input::KeybindAction::MoveToGroup {
+                    // The prompt is the right-click menu's "Move to group...": nothing goes to
+                    // the server until it's saved, and a focused pane with no agent ignores it.
+                    let pane_id = self
+                        .snapshot
+                        .as_deref()
+                        .and_then(|snapshot| snapshot.focused_pane_id.clone());
+                    if let Some(pane_id) = pane_id {
+                        self.group_action(pane_id, ClientContextMenuAction::MoveToGroup);
+                    }
+                    outcome.repaint = true;
+                    return;
+                }
                 if self.handle_endpoint_navigation(action, outcome) {
                     return;
                 }
