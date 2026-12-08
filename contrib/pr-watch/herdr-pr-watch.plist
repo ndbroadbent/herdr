@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Replace /Users/YOU with your home folder and the checkout path, and set your repo. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>herdr-pr-watch</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOU/code/herdr/contrib/pr-watch/herdr-pr-watch</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/YOU/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    <!-- The repo a bare PR number (gh pr checkout 1234) belongs to. -->
+    <key>HERDR_PR_WATCH_REPO</key>
+    <string>owner/repo</string>
+    <!-- Optional: a deploy queue's /api/queue address, for the stage and tf tokens. -->
+    <!--
+    <key>DEPLOY_QUEUE_URL</key>
+    <string>https://deploy-queue.example.com/api/queue</string>
+    -->
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>15</integer>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOU/.cache/herdr-pr-watch/launchd.log</string>
+</dict>
+</plist>

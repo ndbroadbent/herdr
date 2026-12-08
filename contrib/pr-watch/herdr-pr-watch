@@ -22,15 +22,19 @@ A session's PR comes from, in order:
 
     1. a pr_ref token the session set itself, until it creates or checks out another PR:
        herdr pane report-metadata "$HERDR_PANE_ID" --source agent --token pr_ref=1234
-       (or DocSpring/docspring#1234; clear it with --clear-token pr_ref)
+       (or owner/repo#1234; clear it with --clear-token pr_ref)
     2. its deploy queue entry while that's deploying (entries carry the session's
        `claude --resume` command)
     3. whichever came last: its on-hold queue entry, or the last `gh pr create` or
        `gh pr checkout <number or url>` in its transcript
     4. its most recent finished deploy queue entry
 
-A checkout by number is taken to be in DocSpring/docspring unless it passes --repo. Claims, like
-queue entries, carry the session's `claude --resume` command.
+A checkout by number is taken to be in HERDR_PR_WATCH_REPO (owner/repo) unless it passes --repo;
+with no default repo set, a bare number is ignored. Claims, like queue entries, carry the session's
+`claude --resume` command.
+
+The deploy queue (DEPLOY_QUEUE_URL, its /api/queue address) is optional. Without it, PRs come from
+pr_ref tokens and transcripts, and the stage and tf tokens aren't set.
 
 Merged PRs stay visible for 15 minutes and closed ones for a day, then their tokens are cleared.
 
@@ -53,8 +57,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-QUEUE_URL = os.environ.get("DEPLOY_QUEUE_URL", "https://deploy-queue.docspring.io/api/queue")
-DEFAULT_REPO = os.environ.get("HERDR_PR_WATCH_REPO", "DocSpring/docspring")
+QUEUE_URL = os.environ.get("DEPLOY_QUEUE_URL", "")
+DEFAULT_REPO = os.environ.get("HERDR_PR_WATCH_REPO", "")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
 CACHE_ROOT = Path(os.environ.get("XDG_CACHE_HOME", "~/.cache")).expanduser()
 STATE_PATH = CACHE_ROOT / "herdr-pr-watch" / "state.json"
@@ -173,7 +177,7 @@ def checkout_target(command):
     if url:
         return f"{url.group(1)}#{url.group(2)}"
     ref = PR_REF.match(selector or "")
-    return f"{ref.group(1) or repo or DEFAULT_REPO}#{ref.group(2)}" if ref else None
+    return qualified_ref(ref.group(1) or repo, ref.group(2)) if ref else None
 
 
 def scan_transcript(session_id, record):
@@ -243,8 +247,16 @@ def scan_transcript(session_id, record):
     record["pending"] = pending
 
 
+def qualified_ref(repo, number):
+    """"owner/repo#number", in the default repo when none is given; None with no repo at all."""
+    repo = repo or DEFAULT_REPO
+    return f"{repo}#{number}" if repo else None
+
+
 def fetch_queue():
-    """The deploy queue, or None when it can't be reached (e.g. off the tailnet)."""
+    """The deploy queue, or None when none is set or it can't be reached (e.g. off the tailnet)."""
+    if not QUEUE_URL:
+        return None
     try:
         with urllib.request.urlopen(QUEUE_URL, timeout=5) as response:
             return json.load(response)
@@ -325,7 +337,7 @@ def entry_ref(entry):
     match = PR_URL.search(entry.get("pr_url") or "")
     if match:
         return f"{match.group(1)}#{match.group(2)}"
-    return f"{DEFAULT_REPO}#{entry['pr_number']}" if entry.get("pr_number") else None
+    return qualified_ref(None, entry["pr_number"]) if entry.get("pr_number") else None
 
 
 def drop_superseded_pr_ref(agent, record, dry_run):
@@ -350,7 +362,9 @@ def pick_pr(agent, record, queue):
     if explicit:
         match = PR_REF.match(explicit.strip())
         if match:
-            return f"{match.group(1) or DEFAULT_REPO}#{match.group(2)}"
+            ref = qualified_ref(match.group(1), match.group(2))
+            if ref:
+                return ref
         log(f"ignoring pr_ref {explicit!r} on {agent['pane_id']}")
     if session_id in queue.deploying:
         return entry_ref(queue.deploying[session_id])

@@ -9,6 +9,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+import os
+
+# Before loading the script, which reads them at import.
+REPO = os.environ["HERDR_PR_WATCH_REPO"] = "acme/app"
+os.environ["DEPLOY_QUEUE_URL"] = "https://queue.example.com/api/queue"
+
 loader = importlib.machinery.SourceFileLoader("watch", str(Path(__file__).with_name("herdr-pr-watch")))
 spec = importlib.util.spec_from_loader("watch", loader)
 watch = importlib.util.module_from_spec(spec)
@@ -16,7 +22,6 @@ loader.exec_module(watch)
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 RESUME = f"claude --resume {SESSION}"
-REPO = "DocSpring/docspring"
 
 
 def url(number, repo=REPO):
@@ -218,10 +223,10 @@ class FinishedPrTests(unittest.TestCase):
         self.assertEqual(self.closed(hours=23)["stage"], "closed")
         self.assertEqual(self.closed(hours=25), {})
 
-    def test_a_pr_outside_docspring_names_its_repo(self):
+    def test_a_pr_outside_the_default_repo_names_its_repo(self):
         pull = {"number": 2553, "url": url(2553, repo="convox/rack"), "state": "OPEN", "headRefOid": "abc"}
         self.assertEqual(watch.desired_tokens(pull, None, True, {}, {"pipelines": {}})["pr"], "rack: #2553")
-        pull = {"number": 1, "url": url(1, repo="DocSpring/pipedream_integration"), "state": "OPEN", "headRefOid": "abc"}
+        pull = {"number": 1, "url": url(1, repo="acme/pipedream_integration"), "state": "OPEN", "headRefOid": "abc"}
         self.assertEqual(watch.desired_tokens(pull, None, True, {}, {"pipelines": {}})["pr"], "pipedream_...: #1")
 
     def test_hiding_a_merged_pr_clears_what_it_left_in_the_sidebar(self):

@@ -35,13 +35,13 @@ fn projected(agents: Vec<ClientShellAgent>) -> ClientShellSnapshot {
     projected
 }
 
-/// "alpha" in VisualCI, "bravo" in no group, "charlie" and "delta" in DocSpring (spelt two ways).
+/// "alpha" in Website, "bravo" in no group, "charlie" and "delta" in Backend (spelt two ways).
 fn mixed() -> Vec<ClientShellAgent> {
     vec![
-        agent("alpha", Some("VisualCI")),
+        agent("alpha", Some("Website")),
         agent("bravo", None),
-        agent("charlie", Some("DocSpring")),
-        agent("delta", Some("docspring")),
+        agent("charlie", Some("Backend")),
+        agent("delta", Some("backend")),
     ]
 }
 
@@ -161,18 +161,18 @@ fn grouped_sessions_list_under_a_heading_per_group_alphabetically_with_ungrouped
     let (state, frame) = shell(&Config::default(), mixed());
 
     assert_eq!(listed(&state), ["charlie", "delta", "alpha", "bravo"]);
-    let docspring = heading_rows(&frame, "DocSpring");
-    let visualci = heading_rows(&frame, "VisualCI");
+    let backend = heading_rows(&frame, "Backend");
+    let website = heading_rows(&frame, "Website");
     let other = heading_rows(&frame, "other");
     assert_eq!(
-        (docspring.len(), visualci.len(), other.len()),
+        (backend.len(), website.len(), other.len()),
         (1, 1, 1),
         "one heading per group, case ignored, named as first spelt"
     );
-    assert!(heading_rows(&frame, "docspring").is_empty());
-    assert!(docspring[0] < agent_y(&state, "charlie"));
-    assert!(agent_y(&state, "delta") < visualci[0]);
-    assert!(visualci[0] < agent_y(&state, "alpha"));
+    assert!(heading_rows(&frame, "backend").is_empty());
+    assert!(backend[0] < agent_y(&state, "charlie"));
+    assert!(agent_y(&state, "delta") < website[0]);
+    assert!(website[0] < agent_y(&state, "alpha"));
     assert!(agent_y(&state, "alpha") < other[0]);
     assert!(other[0] < agent_y(&state, "bravo"));
 }
@@ -199,7 +199,7 @@ fn keyboard_agent_order_follows_the_groups() {
     let Method::PaneFocus(target) = &request.method else {
         panic!("expected pane.focus, got {:?}", request.method);
     };
-    assert_eq!(target.pane_id, "alpha", "after DocSpring comes VisualCI");
+    assert_eq!(target.pane_id, "alpha", "after Backend comes Website");
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn priority_sort_ignores_groups_and_draws_no_headings() {
     let config: Config = toml::from_str("[ui]\nagent_panel_sort = \"priority\"\n").expect("config");
     let (_, frame) = shell(&config, mixed());
 
-    for label in ["DocSpring", "VisualCI", "other"] {
+    for label in ["Backend", "Website", "other"] {
         assert!(heading_rows(&frame, label).is_empty(), "{label}");
     }
 }
@@ -228,13 +228,13 @@ fn move_to_group_joins_an_existing_group_as_it_is_spelt() {
     assert_eq!(prompt.title, "move to group");
     assert_eq!(prompt.input.as_str(), "");
 
-    state.insert_overlay_text("  visualci ");
+    state.insert_overlay_text("  website ");
     let mut outcome = ClientShellInput::default();
     state.save_rename_overlay(&mut outcome);
 
     assert_eq!(
         reported_group(&outcome, "bravo"),
-        Some("VisualCI".to_string())
+        Some("Website".to_string())
     );
 }
 
@@ -245,7 +245,7 @@ fn move_to_group_starts_from_the_current_group_and_a_blank_name_clears_it() {
     let Some(ClientShellOverlay::Rename(prompt)) = state.overlay.as_mut() else {
         panic!("group prompt");
     };
-    assert_eq!(prompt.input.as_str(), "VisualCI");
+    assert_eq!(prompt.input.as_str(), "Website");
     prompt.input.clear();
 
     let mut outcome = ClientShellInput::default();
@@ -264,20 +264,13 @@ fn remove_from_group_clears_only_the_group() {
 
 #[test]
 fn a_new_group_name_is_kept_as_typed() {
-    let method = super::super::session_groups::set_group_method(
-        "bravo",
-        " Fleetlayer + Quietdeck ",
-        &mixed(),
-    );
+    let method = super::super::session_groups::set_group_method("bravo", " Docs + Blog ", &mixed());
     let Method::PaneReportMetadata(params) = method else {
         panic!("pane.report_metadata");
     };
     assert_eq!(
         params.tokens,
-        HashMap::from([(
-            GROUP_TOKEN.to_string(),
-            Some("Fleetlayer + Quietdeck".to_string())
-        )])
+        HashMap::from([(GROUP_TOKEN.to_string(), Some("Docs + Blog".to_string()))])
     );
 }
 
@@ -305,12 +298,12 @@ fn move_to_group_key_opens_the_group_prompt_for_the_focused_session() {
     };
     assert_eq!(prompt.title, "move to group");
 
-    state.insert_overlay_text("docspring");
+    state.insert_overlay_text("backend");
     let mut outcome = ClientShellInput::default();
     state.save_rename_overlay(&mut outcome);
     assert_eq!(
         reported_group(&outcome, "bravo"),
-        Some("DocSpring".to_string())
+        Some("Backend".to_string())
     );
 }
 
