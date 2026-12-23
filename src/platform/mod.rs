@@ -407,12 +407,16 @@ pub fn launch_server_daemon_command(command: &mut std::process::Command) -> std:
 /// First step of a server process; see `launch_server_daemon_command`.
 /// Returns a warning to log once logging is initialized.
 #[cfg(target_os = "macos")]
-pub(crate) fn leave_launcher_job() -> Option<String> {
-    macos::leave_launchd_job()
+pub(crate) fn leave_launcher(handoff_import: bool) -> Option<String> {
+    if handoff_import {
+        macos::leave_handoff_source()
+    } else {
+        macos::leave_launchd_job()
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn leave_launcher_job() -> Option<String> {
+pub(crate) fn leave_launcher(_handoff_import: bool) -> Option<String> {
     None
 }
 
