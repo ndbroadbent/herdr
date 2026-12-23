@@ -109,7 +109,7 @@ impl BootstrapApi {
     }
 }
 
-fn symbol(name: &CStr) -> io::Result<*mut c_void> {
+pub(super) fn symbol(name: &CStr) -> io::Result<*mut c_void> {
     let address = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
     if address.is_null() {
         Err(io::Error::new(

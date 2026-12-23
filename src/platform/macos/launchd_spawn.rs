@@ -8,7 +8,8 @@
 //! The daemon is therefore submitted as a one-shot job in the user's GUI
 //! launchd domain, which gives it a coalition of its own. The job immediately
 //! forks the real server and exits, so the server is not a running GUI job that
-//! logout would stop; it keeps the lifetime a directly spawned server had.
+//! logout would stop; it keeps the lifetime a directly spawned server had. It
+//! then stops being charged to the exited job process; see `responsibility`.
 
 use std::ffi::{CString, OsStr};
 use std::io::{self, Write};
@@ -71,7 +72,7 @@ pub(crate) fn leave_launchd_job() -> Option<String> {
             "server could not start its own session after leaving launchd: {}",
             io::Error::last_os_error()
         )),
-        0 => None,
+        0 => super::responsibility::leave_launcher(),
         // Keep serving from the job process; logout will stop this server.
         -1 => Some(format!(
             "server could not leave its launchd job: {}",
@@ -439,8 +440,16 @@ mod tests {
         }
         // SAFETY: plain process queries.
         let (pid, ppid, sid) = unsafe { (libc::getpid(), libc::getppid(), libc::getsid(0)) };
+        // macOS reports a process charged to an exited one as responsible for
+        // itself, so ask about a child, as panes are.
+        let mut child = Command::new("sleep").arg("5").spawn().expect("child");
+        let responsible =
+            crate::platform::macos::responsibility::responsible_pid(child.id() as libc::pid_t)
+                .expect("responsible process");
+        let _ = child.kill();
+        let _ = child.wait();
         let line = format!(
-            "{pid} {ppid} {sid} {} {} {}",
+            "{pid} {ppid} {sid} {} {} {} {responsible}",
             std::env::var("XPC_SERVICE_NAME").unwrap_or_default(),
             std::env::var_os(DETACH_ENV).is_some(),
             warning.is_some(),
@@ -514,6 +523,10 @@ mod tests {
         assert_eq!(fields[3], "0", "job name hidden from panes: {written}");
         assert_eq!(fields[4], "false", "detach marker consumed: {written}");
         assert_eq!(fields[5], "false", "no detach warning: {written}");
+        assert_eq!(
+            fields[6], fields[0],
+            "children are charged to the live server: {written}"
+        );
         assert_ne!(
             detached_coalition,
             resource_coalition(std::process::id()),
