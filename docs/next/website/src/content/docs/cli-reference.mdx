@@ -246,7 +246,9 @@ herdr tab create --label "billing fix" --cwd ~/code/app --agent codex -- --no-da
 
 The agent gets a name made from the label, since agent names can't hold spaces or capitals: `esign cert` becomes `esign-cert`, with `-2`, `-3` and so on when the name is taken. The label works as an agent target too. The command answers once the agent has looked idle for 1.5 seconds without a break, so a start-up screen drawn a moment later still counts as one. For Claude, idle means its prompt box is on the screen, not just its window title, which Claude sets before it takes input. Codex shows idle only in its window title, so for Codex the title counts. `--timeout` defaults to 30000 ms (maximum 300000).
 
-Codex reports its session ID through its hook only after the first turn. So once a Codex session is ready, herdr types `/status` into it, reads the `Session:` line, and records the ID on the pane the way Codex's hook does. `/status` runs inside Codex and uses no tokens, but its output stays in the session's scrollback. If no ID shows within 5 seconds, the command still succeeds, with `agent_session` null until the first turn. Pass `--no-daemon` to Codex: a Codex daemon started from another pane reports its sessions under that pane.
+Codex reports its session ID through its hook only after the first turn. So once a Codex session is ready, herdr types `/status` into it, reads the `Session:` line, and records the ID on the pane the way Codex's hook does. `/status` runs inside Codex and uses no tokens, but its output stays in the session's scrollback. If no ID shows within 5 seconds, the command still succeeds, with `agent_session` null until the first turn. When you resume a session by its ID, herdr records that ID straight away and skips `/status`.
+
+Codex sessions can share one background server, which doesn't know which pane a session is in. herdr then matches the session to the only Codex pane in the same directory. With two Codex panes in one directory it can't tell them apart, so it leaves what it has recorded alone. To avoid this, pass `--no-daemon` to Codex.
 
 On success the response is the `tab create` response with the agent added:
 

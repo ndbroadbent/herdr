@@ -229,6 +229,104 @@ fn codex_hook_reports_persisted_root_session_and_ignores_ephemeral_or_nested_ses
     .is_none());
 }
 
+/// Runs the Codex hook as a child of `codex <argument>`, against a herdr that has these panes.
+/// Returns the pane each session report named.
+fn codex_hook_panes_reported_under(argument: &str, panes: serde_json::Value) -> Vec<String> {
+    let base = unique_test_dir();
+    fs::create_dir_all(&base).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", base.join("codex")).unwrap();
+    let hook = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/integration/assets/codex/herdr-agent-state.sh");
+    fs::write(
+        base.join(argument),
+        format!("sh '{}' session\nexit 0\n", hook.display()),
+    )
+    .unwrap();
+    let socket_path = base.join("h.sock");
+    let listener = UnixListener::bind(&socket_path).unwrap();
+    listener.set_nonblocking(true).unwrap();
+
+    let mut child = Command::new(base.join("codex"))
+        .arg(argument)
+        .current_dir(&base)
+        .env("HERDR_ENV", "1")
+        .env("HERDR_PANE_ID", "server-pane")
+        .env("HERDR_SOCKET_PATH", &socket_path)
+        .env_remove("CODEX_THREAD_ID")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            br#"{"hook_event_name":"SessionStart","session_id":"s1","transcript_path":"/t.jsonl","source":"resume","cwd":"/work/a"}"#,
+        )
+        .unwrap();
+
+    let mut reported = Vec::new();
+    loop {
+        // Checked before accepting, so a connection made just before the exit is still served.
+        let exited = child.try_wait().unwrap().is_some();
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let result = if request["method"] == "pane.list" {
+                    serde_json::json!({"type": "pane_list", "panes": panes})
+                } else {
+                    assert_eq!(request["method"], "pane.report_agent_session");
+                    assert_eq!(request["params"]["agent_session_id"], "s1");
+                    reported.push(request["params"]["pane_id"].as_str().unwrap().to_string());
+                    serde_json::json!({"type": "ok"})
+                };
+                let reply = serde_json::json!({"id": request["id"], "result": result});
+                (&stream)
+                    .write_all(format!("{reply}\n").as_bytes())
+                    .unwrap();
+            }
+            Err(_) if exited => break,
+            Err(_) => thread::sleep(Duration::from_millis(10)),
+        }
+    }
+    let _ = fs::remove_dir_all(&base);
+    reported
+}
+
+#[test]
+fn codex_hook_in_the_shared_server_reports_the_pane_the_session_is_in() {
+    let pane = |id: &str, agent: &str, cwd: &str| serde_json::json!({"pane_id": id, "agent": agent, "cwd": "/", "foreground_cwd": cwd});
+    let server_pane = pane("server-pane", "codex", "/work/b");
+    let session_pane = pane("session-pane", "codex", "/work/a");
+    let other_agent = pane("claude-pane", "claude", "/work/a");
+
+    // The server inherited server-pane's environment, but the session is in /work/a.
+    let panes = serde_json::json!([server_pane, session_pane, other_agent]);
+    assert_eq!(
+        codex_hook_panes_reported_under("app-server", panes.clone()),
+        ["session-pane"]
+    );
+    // A Codex process of its own knows its pane.
+    assert_eq!(
+        codex_hook_panes_reported_under("resume", panes),
+        ["server-pane"]
+    );
+    // No pane, or more than one, in that directory: no report beats a wrong one.
+    let none: [&str; 0] = [];
+    assert_eq!(
+        codex_hook_panes_reported_under("app-server", serde_json::json!([server_pane])),
+        none
+    );
+    let twin = pane("twin-pane", "codex", "/work/a");
+    assert_eq!(
+        codex_hook_panes_reported_under("app-server", serde_json::json!([session_pane, twin])),
+        none
+    );
+}
+
 #[test]
 fn copilot_hook_reports_session_id_from_stdin() {
     let request = run_copilot_hook(

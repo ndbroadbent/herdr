@@ -138,18 +138,43 @@ pub fn persisted_session_from_launch_args(
     agent: crate::detect::Agent,
     args: &[String],
 ) -> Option<PersistedAgentSession> {
-    let [command, session_id] = args else {
-        return None;
-    };
-    if agent != crate::detect::Agent::Codex || command != "resume" || session_id.starts_with('-') {
+    if agent != crate::detect::Agent::Codex {
         return None;
     }
+    let session_id = match args {
+        [command, session_id] if command == "resume" && !session_id.starts_with('-') => session_id,
+        _ => codex_resume_id_among_options(args)?,
+    };
 
     Some(PersistedAgentSession {
         source: "herdr:codex".into(),
         agent: "codex".into(),
         session_ref: AgentSessionRef::id(session_id.clone())?,
     })
+}
+
+/// The ID in `codex <options> resume <id> <options>`. Only a UUID counts, since next to other
+/// options the word could be an option's value or a session name. A session on a WebSocket
+/// server isn't on this machine, so it couldn't be resumed from its ID alone.
+fn codex_resume_id_among_options(args: &[String]) -> Option<&String> {
+    let on_websocket_server = args.iter().any(|arg| {
+        let value = arg.strip_prefix("--remote=").unwrap_or(arg);
+        value.starts_with("ws://") || value.starts_with("wss://")
+    });
+    if on_websocket_server {
+        return None;
+    }
+    args.windows(2)
+        .find(|pair| pair[0] == "resume" && is_uuid(&pair[1]))
+        .map(|pair| &pair[1])
+}
+
+fn is_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
 }
 
 pub fn normalize_session_start_source(value: Option<String>) -> Option<String> {
@@ -494,6 +519,26 @@ mod tests {
             "herdr:opencode",
             "opencode"
         ));
+    }
+
+    #[test]
+    fn codex_resume_launch_with_options_keeps_its_session() {
+        let id = "01a2810f-f996-7690-b68d-f7f6a1d0bbd0";
+        let session = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+            persisted_session_from_launch_args(crate::detect::Agent::Codex, &args)
+                .map(|session| session.session_ref.value)
+        };
+        assert_eq!(
+            session(&["--yolo", "-c", "a=b", "resume", id, "--remote", "unix://"]).as_deref(),
+            Some(id)
+        );
+        assert_eq!(session(&["--no-daemon", "resume", id]).as_deref(), Some(id));
+        assert_eq!(session(&["--remote", "ws://host:1", "resume", id]), None);
+        assert_eq!(session(&["--remote=wss://host", "resume", id]), None);
+        assert_eq!(session(&["--yolo", "resume", "my session"]), None);
+        assert_eq!(session(&["--yolo", "resume"]), None);
+        assert_eq!(session(&["--yolo", "fork", id]), None);
     }
 
     #[test]
